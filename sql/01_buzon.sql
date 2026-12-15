@@ -113,5 +113,12 @@ drop policy if exists atleta_comenta on public.comentarios;
 create policy atleta_comenta on public.comentarios for insert to authenticated
   with check (autor = 'atleta' and sesion_id in (select id from sesiones where atleta_slug = mi_atleta()));
 
+-- ---------- acceso de la app (los permisos de arriba deciden qué filas) ----------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.entrenadores, public.planes, public.atletas, public.sesiones,
+  public.marcas, public.comentarios to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+revoke all on public.entrenadores, public.planes, public.atletas, public.sesiones, public.marcas, public.comentarios from anon;
+
 -- ---------- el entrenador ----------
 insert into public.entrenadores (email) values (lower('TU_CORREO@EJEMPLO.COM')) on conflict do nothing;

@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import fs from 'fs';
 const db = new PGlite();
-await db.exec(`create role authenticated nologin; create schema auth;
+await db.exec(`create role authenticated nologin; create role anon nologin; create schema auth;
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}')::jsonb $$;
 grant usage on schema auth, public to authenticated; grant execute on function auth.jwt() to authenticated;`);
 let sql = fs.readFileSync(process.argv[2],'utf8').replaceAll('TU_CORREO@EJEMPLO.COM','coach@x.es');
