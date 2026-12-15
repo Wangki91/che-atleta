@@ -1,0 +1,80 @@
+// Prueba de CHE Atleta con Supabase simulado: node pruebas/prueba_app.js [carpeta de capturas]
+// Necesita plan.json, wods.json y ejercicios.json de la app CHE · Registro (ruta en CHE_APP, por defecto la del proyecto).
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const RAIZ = path.resolve(__dirname, '..'), APP = process.env.CHE_APP || '/mnt/project-files/plan/app_che';
+const OUT = process.argv[2] || '/tmp/che_atleta_capturas'; fs.mkdirSync(OUT, { recursive: true });
+const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
+const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/index.html';
+  if (p === '/vendor/supabase.js') p = '/pruebas/simulado.js';
+  if (p === '/config.js') { r.end('window.CHE_CONFIG={url:"https://simulado.supabase.co",clave:"x"}'); return; }
+  const f = path.join(RAIZ, p); if (!f.startsWith(RAIZ) || !fs.existsSync(f)) { r.statusCode = 404; r.end(); return; }
+  r.setHeader('Content-Type', tipos[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(r); });
+const leer = f => JSON.parse(fs.readFileSync(path.join(APP, f), 'utf8'));
+const lunes = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
+const DB = {
+  __session: { user: { email: 'ana@x.es' } },
+  planes: [{ id: 'p1', nombre: 'CHE 24', plan: leer('plan.json'), wods: leer('wods.json'), ejercicios: leer('ejercicios.json'), version_metodo: 'CHE 1.0' }],
+  atletas: [{ slug: 'ana', nombre: 'Ana Prueba', email: 'ana@x.es', plan_id: 'p1', inicio_s1: lunes,
+    maximos: { 'Back Squat': 100, 'Bench Press': 60, 'Deadlift': 120, 'Pin Front Squat': 80, 'Power Clean': 60, 'Push Press': 50 }, calibracion: null }],
+  sesiones: [], marcas: [{ id: 1, atleta_slug: 'ana', ejercicio: 'Back Squat', kg: 95, reps: 1, fecha: '2026-11-01', origen: 'histórico' }], comentarios: [],
+};
+let fallos = 0; const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALLO ') + m); if (!c) fallos++; };
+(async () => {
+  await new Promise(r => srv.listen(0, r)); const url = `http://127.0.0.1:${srv.address().port}/`;
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(db => { window.__DB = db; }, DB);
+  // 1) Hoy: lunes de la semana 1 con kilos de SUS máximos
+  await p.goto(url); await p.waitForTimeout(800);
+  // ir al lunes de la semana 1
+  await p.selectOption('#selW', '0'); await p.selectOption('#selD', '0'); await p.waitForTimeout(200);
+  const hoyTxt = await p.textContent('#blocks');
+  ok(/Pin Front Squat/.test(hoyTxt), 'Hoy enseña el lunes de la semana 1');
+  ok(/60 kg/.test(hoyTxt), 'DE 75 % de Pin FS 80 = 60 kg (máximo de la atleta, no los de Wangki)');
+  ok(!/112[,.]5 kg/.test(hoyTxt), 'No usa los máximos de Wangki');
+  await p.screenshot({ path: OUT + '/1_hoy.png', fullPage: false });
+  // 2) Apuntar
+  await p.click('#goLog'); await p.waitForTimeout(200);
+  ok(await p.locator('#sets .set').count() > 0, 'Apuntar trae las series prerrellenas');
+  ok(await p.locator('#bhList input').count() > 0, 'Apuntar trae los bloques para marcar');
+  await p.fill('#fMin', '70'); await p.click('#rpe button[data-r="7"]');
+  const sets = p.locator('#sets .set'); const n = await sets.count();
+  for (let i = 0; i < n; i++) { const inp = sets.nth(i).locator('input'); if (!(await inp.nth(2).inputValue())) await inp.nth(2).fill('50'); if (!(await inp.nth(3).inputValue())) await inp.nth(3).fill('1'); }
+  await p.screenshot({ path: OUT + '/2_apuntar.png' });
+  await p.click('#btnSave'); await p.waitForTimeout(300);
+  ok(/Guardada/.test(await p.textContent('#logmsg')), 'Guarda la sesión: ' + (await p.textContent('#logmsg')));
+  const up = await p.evaluate(() => window.__DB.sesiones[0]);
+  ok(up && up.atleta_slug === 'ana' && up.version_metodo === 'CHE 1.0' && up.datos.series.length > 0 && up.srpe === 7, 'La sesión va al buzón con atleta, versión del método, series y sRPE');
+  // 3) Historial y comentario
+  await p.click('nav button[data-v="hist"]'); await p.waitForTimeout(200);
+  ok(await p.locator('#hist li').count() === 1, 'Historial enseña la sesión');
+  await p.click('#hist button[data-c]'); await p.fill('#hist [data-ct]', 'Me molestó la muñeca en el press'); await p.click('#hist [data-cs]'); await p.waitForTimeout(200);
+  ok(/muñeca/.test(await p.textContent('#hist')), 'Comentario enviado y visible');
+  const com = await p.evaluate(() => window.__DB.comentarios[0]);
+  ok(com && com.autor === 'atleta', 'El comentario se guarda como del atleta');
+  await p.screenshot({ path: OUT + '/3_historial.png' });
+  // 4) Marcas
+  await p.click('nav button[data-v="marcas"]'); await p.waitForTimeout(200);
+  await p.selectOption('#cEj', 'Back Squat'); await p.fill('#cPct', '85'); await p.waitForTimeout(100);
+  ok((await p.textContent('#cRes')).trim() === '85 kg', 'Calculadora: 85 % de 100 = 85 kg');
+  await p.fill('#mEj', 'Back Squat'); await p.fill('#mKg', '102.5'); await p.fill('#mReps', '1'); await p.click('#btnMarca'); await p.waitForTimeout(200);
+  ok(/Marca guardada/.test(await p.textContent('#mmsg')), 'Marca guardada');
+  await p.click('.mk summary >> text=Back Squat'); await p.waitForTimeout(100);
+  ok(await p.locator('.mk[open] svg path').count() === 1, 'Gráfica de la evolución');
+  ok(/102,5 kg/.test(await p.textContent('.mk[open] summary')), 'Mejor marca 102,5 kg');
+  await p.screenshot({ path: OUT + '/4_marcas.png', fullPage: true });
+  // 5) Sin sesión: pantalla de entrada
+  const p2 = await ctx.newPage(); await p2.addInitScript(db => { window.__DB = { ...db, __session: null }; }, DB);
+  await p2.goto(url); await p2.waitForTimeout(500);
+  ok(await p2.isVisible('#v-login') && !(await p2.isVisible('nav')), 'Sin entrar, pide el correo');
+  await p2.fill('#lEmail', 'ana@x.es'); await p2.click('#btnLogin'); await p2.waitForTimeout(200);
+  ok(/abre el correo/.test(await p2.textContent('#lmsg')), 'Envía el enlace');
+  await p2.screenshot({ path: OUT + '/5_entrar.png' });
+  // 6) Correo sin alta
+  const p3 = await ctx.newPage(); await p3.addInitScript(db => { window.__DB = { ...db, atletas: [], __session: { user: { email: 'otro@x.es' } } }; }, DB);
+  await p3.goto(url); await p3.waitForTimeout(500);
+  ok(/no está dado de alta/.test(await p3.textContent('#blocks')), 'Correo sin alta: lo dice');
+  ok(errs.length === 0, 'Sin errores de JavaScript ' + JSON.stringify(errs));
+  await b.close(); srv.close(); console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);
+})();

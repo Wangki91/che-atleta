@@ -1,0 +1,30 @@
+import { PGlite } from '@electric-sql/pglite';
+import fs from 'fs';
+const db = new PGlite();
+await db.exec(`create role authenticated nologin; create schema auth;
+create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}')::jsonb $$;
+grant usage on schema auth, public to authenticated; grant execute on function auth.jwt() to authenticated;`);
+let sql = fs.readFileSync(process.argv[2],'utf8').replaceAll('TU_CORREO@EJEMPLO.COM','coach@x.es');
+await db.exec(sql); await db.exec(sql); // dos veces: debe poder repetirse
+await db.exec(`grant all on all tables in schema public to authenticated;`);
+await db.exec(`insert into planes values ('p1','Plan','[]','{}','[]','CHE 1.0',now());
+insert into atletas(slug,nombre,email,plan_id) values ('ana','Ana','ana@x.es','p1'),('bea','Bea','bea@x.es',null);
+insert into sesiones(id,atleta_slug,fecha,datos) values ('s1','ana','2027-01-04','{}'),('s2','bea','2027-01-04','{}');`);
+async function como(email, q){ await db.exec(`set role authenticated; select set_config('request.jwt.claims','{"email":"${email}"}',false);`); try{ return (await db.query(q)).rows } catch(e){ return 'ERROR '+e.message } finally { await db.exec('reset role'); } }
+const ok=(c,m)=>{console.log((c?'OK  ':'FALLO ')+m); if(!c) process.exitCode=1};
+ok((await como('ana@x.es','select id from sesiones')).length===1,'Ana solo ve su sesión');
+ok((await como('ana@x.es','select slug from atletas')).length===1,'Ana solo ve su ficha');
+ok((await como('ana@x.es','select id from planes')).length===1,'Ana ve su plan');
+ok((await como('bea@x.es','select id from planes')).length===0,'Bea sin plan no ve planes');
+ok(String(await como('ana@x.es',"insert into sesiones(id,atleta_slug,fecha,datos) values ('s3','bea','2027-01-05','{}')")).startsWith('ERROR'),'Ana no puede apuntar como Bea');
+ok(Array.isArray(await como('ana@x.es',"insert into sesiones(id,atleta_slug,fecha,datos) values ('s4','ana','2027-01-05','{}') returning id")),'Ana apunta lo suyo');
+ok(String(await como('ana@x.es',"update atletas set maximos='{\"Back Squat\":300}' where slug='ana' returning slug")).length===0 || (await como('ana@x.es',"update atletas set maximos='{}' where slug='ana' returning slug")).length===0,'Ana no cambia sus máximos');
+ok((await como('ana@x.es',"insert into comentarios(sesion_id,autor,texto) values ('s1','atleta','hola') returning id")).length===1,'Ana comenta su sesión');
+ok(String(await como('ana@x.es',"insert into comentarios(sesion_id,autor,texto) values ('s2','atleta','hola')")).startsWith('ERROR'),'Ana no comenta la de Bea');
+ok(String(await como('ana@x.es',"insert into comentarios(sesion_id,autor,texto) values ('s1','entrenador','x')")).startsWith('ERROR'),'Ana no firma como entrenador');
+ok((await como('coach@x.es','select id from sesiones')).length===3,'El entrenador lo ve todo');
+ok((await como('coach@x.es',"update atletas set maximos='{\"Back Squat\":200}' where slug='ana' returning slug")).length===1,'El entrenador cambia máximos');
+ok((await como('nadie@x.es','select id from sesiones')).length===0,'Un desconocido no ve nada');
+ok((await como('ana@x.es','select email from entrenadores')).length===0,'Ana no ve la lista de entrenadores');
+console.log(await como('coach@x.es','select mi_correo(), es_entrenador()'), await como('coach@x.es','select count(*) from sesiones'));
+console.log((await db.query('select * from entrenadores')).rows);
