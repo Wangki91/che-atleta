@@ -15,9 +15,10 @@ const lunes = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay(
 const DB = {
   __session: { user: { email: 'ana@x.es' } },
   planes: [{ id: 'p1', nombre: 'CHE 24', plan: leer('plan.json'), wods: leer('wods.json'), ejercicios: leer('ejercicios.json'), version_metodo: 'CHE 1.0' }],
-  atletas: [{ slug: 'ana', nombre: 'Ana Prueba', email: 'ana@x.es', plan_id: 'p1', inicio_s1: lunes,
+  atletas: [{ slug: 'bea', nombre: 'Bea (otra atleta)', email: 'bea@x.es', plan_id: 'p1', inicio_s1: lunes, maximos: { 'Pin Front Squat': 200 } }, { slug: 'ana', nombre: 'Ana Prueba', email: 'ana@x.es', plan_id: 'p1', inicio_s1: lunes,
     maximos: { 'Back Squat': 100, 'Bench Press': 60, 'Deadlift': 120, 'Pin Front Squat': 80, 'Power Clean': 60, 'Push Press': 50 }, calibracion: null }],
-  sesiones: [], marcas: [{ id: 1, atleta_slug: 'ana', ejercicio: 'Back Squat', kg: 95, reps: 1, fecha: '2026-11-01', origen: 'histórico' }], comentarios: [],
+  // el entrenador también puede ser atleta: el buzón le deja ver a todos, la app debe quedarse con lo suyo
+  sesiones: [{ id: 'sb1', atleta_slug: 'bea', fecha: '2026-12-01', datos: { id: 'sb1', titulo: 'De Bea', creado: 1 } }], marcas: [{ id: 9, atleta_slug: 'bea', ejercicio: 'Deadlift', kg: 300, reps: 1, fecha: '2026-11-01', origen: 'x' }, { id: 1, atleta_slug: 'ana', ejercicio: 'Back Squat', kg: 95, reps: 1, fecha: '2026-11-01', origen: 'histórico' }], comentarios: [],
 };
 let fallos = 0; const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALLO ') + m); if (!c) fallos++; };
 (async () => {
@@ -44,7 +45,7 @@ let fallos = 0; const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALLO ') + m
   await p.screenshot({ path: OUT + '/2_apuntar.png' });
   await p.click('#btnSave'); await p.waitForTimeout(300);
   ok(/Guardada/.test(await p.textContent('#logmsg')), 'Guarda la sesión: ' + (await p.textContent('#logmsg')));
-  const up = await p.evaluate(() => window.__DB.sesiones[0]);
+  const up = await p.evaluate(() => window.__DB.sesiones.find(s => s.atleta_slug === 'ana'));
   ok(up && up.atleta_slug === 'ana' && up.version_metodo === 'CHE 1.0' && up.datos.series.length > 0 && up.srpe === 7, 'La sesión va al buzón con atleta, versión del método, series y sRPE');
   // 3) Historial y comentario
   await p.click('nav button[data-v="hist"]'); await p.waitForTimeout(200);

@@ -151,7 +151,7 @@ async function boot(){
   sb=window.supabase.createClient(C.url,C.clave,{auth:{persistSession:true,detectSessionInUrl:true,flowType:'implicit'}});
   const {data:{session}}=await sb.auth.getSession();
   if(!session){show('login');return}
-  const {data:atl,error:e1r}=await sb.from('atletas').select('*').limit(1).maybeSingle();
+  const {data:atl,error:e1r}=await sb.from('atletas').select('*').eq('email',(session.user.email||'').toLowerCase()).limit(1).maybeSingle();
   if(e1r||!atl){$('#blocks').innerHTML=`<div class="msg err">Tu correo (${esc(session.user.email)}) no está dado de alta. Pídeselo a tu entrenador.</div>`;$('#quien').textContent='Has entrado con '+session.user.email+'.';return}
   ATL=atl;aj.atleta=atl.nombre;aj.maxes={...(atl.maximos||{})};CAL=atl.calibracion||null;
   if(!atl.plan_id){$('#blocks').innerHTML='<div class="msg err">Tu entrenador aún no te ha asignado un plan.</div>';return}
@@ -165,10 +165,10 @@ async function boot(){
   $('#mFecha').value=hoy();
   fillSelects();renderHoy();
   const [{data:ss},{data:mm},{data:cc}]=await Promise.all([
-    sb.from('sesiones').select('datos').order('creado',{ascending:false}).limit(300),
-    sb.from('marcas').select('*').order('fecha'),
+    sb.from('sesiones').select('id,datos').eq('atleta_slug',atl.slug).order('creado',{ascending:false}).limit(300),
+    sb.from('marcas').select('*').eq('atleta_slug',atl.slug).order('fecha'),
     sb.from('comentarios').select('*').order('creado')]);
-  SES=(ss||[]).map(r=>r.datos).sort((a,b)=>(b.creado||0)-(a.creado||0));MARCAS=mm||[];COMS={};for(const c of cc||[])(COMS[c.sesion_id]=COMS[c.sesion_id]||[]).push(c);
+  SES=(ss||[]).map(r=>r.datos).sort((a,b)=>(b.creado||0)-(a.creado||0));MARCAS=mm||[];COMS={};const mias=new Set((ss||[]).map(r=>r.id));for(const c of cc||[])if(mias.has(c.sesion_id))(COMS[c.sesion_id]=COMS[c.sesion_id]||[]).push(c);
   renderHoy();
 }
 """)
