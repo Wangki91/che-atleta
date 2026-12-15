@@ -152,9 +152,10 @@ nav[hidden]{display:none}
 
   <section id="v-login" hidden>
     <h1>CHE Atleta</h1>
-    <p class="sub">Escribe el correo que diste a tu entrenador. Te llegará un enlace para entrar; no hace falta contraseña.</p>
-    <label for="lEmail">Correo</label><input id="lEmail" type="email" autocomplete="email" inputmode="email">
-    <div class="save"><button class="pri" id="btnLogin">Enviarme el enlace</button></div>
+    <p class="sub">Entra con el correo que diste a tu entrenador y la contraseña que te ha pasado. Si la olvidas, pídesela a él.</p>
+    <label for="lEmail">Correo</label><input id="lEmail" type="email" autocomplete="username" inputmode="email">
+    <label for="lClave">Contraseña</label><input id="lClave" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <div class="save"><button class="pri" id="btnLogin">Entrar</button></div>
     <div id="lmsg"></div>
   </section>
 </main>
@@ -401,8 +402,10 @@ $('#btnMarca').onclick=async()=>{const ej=$('#mEj').value.trim(),kg=$('#mKg').va
   MARCAS.push(data);$('#mEj').value='';$('#mKg').value='';$('#mRes').value='';msg('#mmsg','Marca guardada.','ok');renderMarcas()};
 $('#btnSalir').onclick=async()=>{await sb.auth.signOut();location.reload()};
 $('#btnLogin').onclick=async()=>{const email=$('#lEmail').value.trim();if(!/^\S+@\S+\.\S+$/.test(email)){msg('#lmsg','Ese correo no parece válido.','err');return}
-  $('#btnLogin').disabled=true;const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});$('#btnLogin').disabled=false;
-  msg('#lmsg',error?'No se pudo enviar ('+esc(error.message)+').':'Listo: abre el correo en este móvil y pulsa el enlace.',error?'err':'ok')};
+  const password=$('#lClave').value.trim();if(!password){msg('#lmsg','Escribe la contraseña.','err');return}
+  $('#btnLogin').disabled=true;const {error}=await sb.auth.signInWithPassword({email:email.toLowerCase(),password});$('#btnLogin').disabled=false;
+  if(error){msg('#lmsg',/invalid/i.test(error.message)?'Correo o contraseña incorrectos. Si no la recuerdas, pídesela a tu entrenador.':'No se pudo entrar ('+esc(error.message)+').','err');return}
+  location.reload()};
 
 async function boot(){
   const C=window.CHE_CONFIG||{};

@@ -70,7 +70,11 @@ let fallos = 0; const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALLO ') + m
   await p2.goto(url); await p2.waitForTimeout(500);
   ok(await p2.isVisible('#v-login') && !(await p2.isVisible('nav')), 'Sin entrar, pide el correo');
   await p2.fill('#lEmail', 'ana@x.es'); await p2.click('#btnLogin'); await p2.waitForTimeout(200);
-  ok(/abre el correo/.test(await p2.textContent('#lmsg')), 'Envía el enlace');
+  ok(/contraseña/.test(await p2.textContent('#lmsg')), 'Sin contraseña: la pide');
+  await p2.fill('#lClave', 'mala'); await p2.click('#btnLogin'); await p2.waitForTimeout(200);
+  ok(/incorrectos/.test(await p2.textContent('#lmsg')), 'Contraseña mala: lo dice');
+  await p2.fill('#lClave', 'buena'); await Promise.all([p2.waitForEvent('load'), p2.click('#btnLogin')]);
+  ok(true, 'Contraseña buena: entra (recarga)');
   await p2.screenshot({ path: OUT + '/5_entrar.png' });
   // 6) Correo sin alta
   const p3 = await ctx.newPage(); await p3.addInitScript(db => { window.__DB = { ...db, atletas: [], __session: { user: { email: 'otro@x.es' } } }; }, DB);

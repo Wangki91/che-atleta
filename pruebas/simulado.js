@@ -30,7 +30,7 @@ window.supabase = { createClient() {
   return {
     auth: {
       getSession: async () => ({ data: { session: S } }),
-      signInWithOtp: async ({ email }) => { DB.__otp = email; return { error: null }; },
+      signInWithPassword: async ({ email, password }) => { DB.__login = email; return password === 'buena' ? { data: {}, error: null } : { data: {}, error: { message: 'Invalid login credentials' } }; },
       signOut: async () => { DB.__session = null; return { error: null }; },
     },
     from: q,
