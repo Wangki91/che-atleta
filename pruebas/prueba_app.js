@@ -16,7 +16,7 @@ const DB = {
   __session: { user: { email: 'ana@x.es' } },
   planes: [{ id: 'p1', nombre: 'CHE 24', plan: leer('plan.json'), wods: leer('wods.json'), ejercicios: leer('ejercicios.json'), version_metodo: 'CHE 1.0' }],
   atletas: [{ slug: 'bea', nombre: 'Bea (otra atleta)', email: 'bea@x.es', plan_id: 'p1', inicio_s1: lunes, maximos: { 'Pin Front Squat': 200 } }, { slug: 'ana', nombre: 'Ana Prueba', email: 'ana@x.es', plan_id: 'p1', inicio_s1: lunes,
-    maximos: { 'Back Squat': 100, 'Bench Press': 60, 'Deadlift': 120, 'Pin Front Squat': 80, 'Power Clean': 60, 'Push Press': 50 }, calibracion: null }],
+    maximos: { 'Back Squat': 100, 'Bench Press': 60, 'Deadlift': 120, 'Pin Front Squat': 80, 'Power Clean': 60, 'Push Press': 50, 'Weighted Pull-Up': 40, _peso_corporal: 80 }, calibracion: null }],
   // el entrenador también puede ser atleta: el buzón le deja ver a todos, la app debe quedarse con lo suyo
   sesiones: [{ id: 'sb1', atleta_slug: 'bea', fecha: '2026-12-01', datos: { id: 'sb1', titulo: 'De Bea', creado: 1 } }], marcas: [{ id: 9, atleta_slug: 'bea', ejercicio: 'Deadlift', kg: 300, reps: 1, fecha: '2026-11-01', origen: 'x' }, { id: 1, atleta_slug: 'ana', ejercicio: 'Back Squat', kg: 95, reps: 1, fecha: '2026-11-01', origen: 'histórico' }], comentarios: [],
 };
@@ -81,5 +81,16 @@ let fallos = 0; const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALLO ') + m
   await p3.goto(url); await p3.waitForTimeout(500);
   ok(/no está dado de alta/.test(await p3.textContent('#blocks')), 'Correo sin alta: lo dice');
   ok(errs.length === 0, 'Sin errores de JavaScript ' + JSON.stringify(errs));
+  // MET-01 CHE 1.5 (Wangki 23-dic): ME de dominada lastrada en % de la carga total (80 kg + 40 de lastre máximo)
+  await p.click('nav button[data-v="hoy"]'); await p.waitForTimeout(200);
+  await p.selectOption('#selW', '13'); await p.selectOption('#selD', '4'); await p.waitForTimeout(200);
+  const wpu = await p.textContent('#blocks');
+  ok(/80 · 80 · 82,5 · 82,5 · 85 · 85 · 87,5 · 90%\s*≈ \+16 · \+16 · \+19 · \+19 · \+22 · \+22 · \+25 · \+28 kg/.test(wpu), 'WPU s13: lastre = % × (80 + 40) − 80 (+16 … +28 kg)');
+  ok(/2x7 40%\s*sin lastre/.test(wpu) && /2x1 70%\s*≈ \+4 kg/.test(wpu), 'WPU aproximación: 40 % sin lastre, 70 % = +4 kg');
+  await p.click('nav button[data-v="marcas"]'); await p.waitForTimeout(300);
+  const mx = await p.textContent('#maxes'), opc = await p.textContent('#cEj');
+  ok(/Weighted Pull-Up/.test(mx) && !/peso/i.test(mx + opc), 'El peso corporal no sale como máximo ni en la calculadora');
+  await p.selectOption('#cEj', 'Weighted Pull-Up').catch(() => {}); await p.fill('#cPct', '97.5').catch(() => {}); await p.dispatchEvent('#cPct', 'input').catch(() => {});
+  ok(/\+37 kg/.test(await p.textContent('#cRes').catch(() => '')), 'Calculadora: 97,5 % = +37 kg de lastre');
   await b.close(); srv.close(); console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);
 })();
