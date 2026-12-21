@@ -174,11 +174,10 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const r25=x=>Math.round(x/2.5)*2.5;
-const r05=x=>Math.round(x*2)/2;
 const esLastre=k=>/pull-?up|chin-?up|dominada/i.test(k||'');
 // MET-01 (CHE 1.5, Wangki 23-dic): en la dominada lastrada el % es de la carga total (peso corporal + lastre máximo):
-// lastre = % × (peso corporal + lastre máximo) − peso corporal; si no llega al peso corporal, sin lastre (0). Sin peso: sin kilos.
-function KG(k,p){const M=MX(k);if(!M)return null;if(esLastre(k)){const bw=+aj.bw;if(!bw)return null;const t=p/100*(bw+M)-bw;return t<=0?0:r05(t)}return r25(M*p/100)}
+// lastre = % × (peso corporal + lastre máximo) − peso corporal, con el redondeo de las barras (2,5); si no llega, sin lastre (0). Sin peso: sin kilos.
+function KG(k,p){const M=MX(k);if(!M)return null;if(esLastre(k)){const bw=+aj.bw;if(!bw)return null;const t=p/100*(bw+M)-bw;return t<=0?0:r25(t)}return r25(M*p/100)}
 const kgTxt=(k,v)=>esLastre(k)?(v===0?'sin lastre':'+'+String(v).replace('.',',')):String(v).replace('.',',');
 const skip=b=>/^0\) Calentamiento/.test(b)||/^Prehab Harris/.test(b)||b.trim()==='Libre';
 let PLAN=[],WODS={},EJ=[],EJID={},sb=null,ATL=null,PLANID=null,VMET=null,MARCAS=[],COMS={};
