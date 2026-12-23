@@ -186,6 +186,7 @@ const skip=b=>/^0\) Calentamiento/.test(b)||/^Prehab Harris/.test(b)||b.trim()==
 let PLAN=[],WODS={},EJ=[],EJID={},sb=null,ATL=null,PLANID=null,VMET=null,MARCAS=[],COMS={};
 let aj={atleta:'',maxes:{},rms:{},refs:{},bw:null,w:0,d:0};
 let SES=[],srpe=null,editing=null;
+window.__CHE_PRUEBA=()=>({aj,blockLines,kgLine});  // solo para pruebas/prueba_app.js (el código vive en un bloque { })
 
 function show(v){for(const s of ['hoy','log','hist','marcas','login'])$('#v-'+s).hidden=s!==v;document.querySelectorAll('nav button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.v===v)||b.setAttribute('aria-current',b.dataset.v===v?'page':'false'));window.scrollTo(0,0);$('nav').hidden=v==='login';if(v==='hist')renderHist();if(v==='marcas')renderMarcas()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{if(b.dataset.v==='log')openLog();else show(b.dataset.v)});
@@ -197,8 +198,18 @@ function calRow(k){if(!CAL||!CAL.filas)return null;if(CAL.atleta&&CAL.atleta!==a
   for(const f of CAL.filas){if(f.estado!=='calibrado'||!f.factor||!f.aplica_a)continue;const a=f.aplica_a;if(a.me===k)return {f,base:k};if(a.de&&a.de===k)return {f,base:a.me}}return null}
 function MX(k){const v=aj.maxes[k];if(!v)return v;const c=calRow(k);return c?r25(v*c.f.factor):v}
 function calNota(){if(!CAL||!CAL.filas)return '';const n=semNum();if(!n||n>12||(CAL.atleta&&CAL.atleta!==aj.atleta))return '';const r=CAL.filas.filter(f=>f.estado==='calibrado'&&f.factor&&f.aplica_a);return r.length?' · Calibración C1: '+r.map(f=>f.levantamiento+' '+String(f.referencia_c1).replace('.',',')+' kg'+(f.aplica_a.de?' (y su DE, '+f.aplica_a.de+', ×'+String(f.factor).replace('.',',')+')':'')).join('; '):''}
+// Rangos (0.23.0, igual que kg.js del PC): «70-75 % del 3RM», «70 % - 80 %», «80 a 85 %». «5 a 70 %» no es rango (5 reps a 70 %).
+const nf=x=>parseFloat(String(x).replace(',','.'));
+const RANGO=/(\d+(?:[.,]\d+)?)\s*(?:%\s*)?(?:-|–|—|\/|\ba\b|\bal\b)\s*(\d+(?:[.,]\d+)?)\s*%(?:\s*(?:del?|of)?\s*(?:su\s+)?(\d{1,2})\s*RM\b)?/i;
+function rangoDe(l){const m=l.match(RANGO);if(!m)return null;const p=nf(m[1]),p2=nf(m[2]);if(!(p2>p&&p2-p<=30&&p>=10))return null;return {p,p2,rm:m[3]?+m[3]:1}}
+function rangoLine(l,k){const q=rangoDe(l);if(!q)return null;
+  if((!maxFor(l)||/m[aá]x|\breps?\b|repeticiones/i.test(l))&&q.rm===1){const g=gimRef(l);if(g){const mx=aj.refs.gim[g],a=Math.max(1,Math.round(mx*q.p/100)),c=Math.max(1,Math.round(mx*q.p2/100));return (a===c?a:a+'-'+c)+' reps'}}
+  if(!maxFor(l)&&modoDe(l))return null;if(!k||!MX(k))return null;
+  const a=KG(k,q.p,q.rm),c=KG(k,q.p2,q.rm);if(a==null||c==null)return null;const n=x=>String(x).replace('.',',');
+  if(a===c)return esLastre(k)?(a===0?'sin lastre':'+'+n(a)+' kg'):n(a)+' kg';
+  return esLastre(k)?(a===0?'sin lastre a +'+n(c)+' kg':'+'+n(a)+'-'+n(c)+' kg'):n(a)+'-'+n(c)+' kg'}
 function kgLine(line){
-  if(/\d\s*-\s*\d+\s*%/.test(line))return null;
+  if(/\d\s*-\s*\d+\s*%/.test(line)||rangoDe(line))return null;
   const m=line.match(/(\d+(?:[.,]\d+)?)\s*%(?:\s*(?:del?|of)?\s*(?:su\s+)?(\d{1,2})\s*RM\b)?/i);if(!m)return null;
   const k=maxFor(line);if(!k||!MX(k))return null;
   return KG(k,parseFloat(m[1].replace(',','.')),m[2]?+m[2]:1);
@@ -253,19 +264,33 @@ const modoDe=t=>{for(const [k,re] of MODOS)if(re.test(t))return k;return null};
 const mts=(n,u)=>parseFloat(n.replace(',','.'))*(/^k/i.test(u)?1000:1);
 const mmss=x=>{x=Math.round(x);return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
 const nDist=d=>d>=1000?String(d/1000).replace('.',',')+' km':d+' m';
-const REFR=/(?:ritmo\s+(?:de\s+)?|@\s*|a\s+)?["“”']?\s*(\d+(?:[.,]\d+)?)\s*(km|k|m)\b\s*["“”']?\s*([+\-−])\s*(\d+)\s*(?:"|''|s\b|seg\w*)?\s*["“”']?|ritmo\s+(?:de\s+)?(\d+(?:[.,]\d+)?)\s*(km|k|m)\b/i;
-function ritmoLine(l,b){const m=l.match(REFR);if(!m)return null;const D=m[1]?mts(m[1],m[2]):mts(m[5],m[6]);const dl=m[3]?(m[3]==='+'?1:-1)*+m[4]:0;
-  const modo=modoDe(l)||modoDe(b);if(!modo)return null;const t=((aj.refs||{}).cardio||{})[modo];if(!t)return null;const u=modo==='run'?1000:500;
+const REFR=/(?:ritmo\s+(?:de\s+)?|@\s*|a\s+)?["“”']?\s*(\d+(?:[.,]\d+)?)\s*(km|k|m)\b\s*["“”']?\s*([+\-−])\s*(\d+)(?:\s*(?:-|–|\/|a)\s*(\d+))?\s*(?:"|''|s\b|seg\w*)?\s*["“”']?|ritmo\s+(?:de\s+)?(\d+(?:[.,]\d+)?)\s*(km|k|m)\b/i;
+// ritmo (s por 500 m o por km) de su marca a la distancia D; null si no hay marcas de ese modo
+function pasoRef(modo,D){const t=((aj.refs||{}).cardio||{})[modo];if(!t)return null;const u=modo==='run'?1000:500;
   let s;if(t[D])s=t[D]*u/D;else{let best=null;for(const k in t){const r=Math.abs(Math.log(D/+k));if(!best||r<best.r)best={d:+k,r}}if(!best)return null;const T=t[best.d];let kR=1.06;const ds=Object.keys(t).map(Number).sort((x,y)=>Math.abs(Math.log(D/x))-Math.abs(Math.log(D/y)));if(modo==='run'&&ds.length>=2){const kk=Math.log(t[ds[1]]/t[ds[0]])/Math.log(ds[1]/ds[0]);if(isFinite(kk))kR=Math.min(1.4,Math.max(1,kk))}s=modo==='run'?T*Math.pow(D/best.d,kR)*u/D:T*u/best.d+5*Math.log2(D/best.d)}
-  const p=s+dl;const rest=l.slice(0,m.index)+' '+l.slice(m.index+m[0].length);const tm=rest.match(/(\d+(?:[.,]\d+)?)\s*(km|k|m)\b/i);
-  return mmss(p)+'/'+(u===500?'500 m':'km')+(tm?' · '+nDist(mts(tm[1],tm[2]))+' en '+mmss(p*mts(tm[1],tm[2])/u):'')}
+  return s}
+function ritmoLine(l,b){const m=l.match(REFR);if(!m)return null;const D=m[1]?mts(m[1],m[2]):mts(m[6],m[7]);const sg=m[3]?(m[3]==='+'?1:-1):0;
+  let d1=sg*(m[4]?+m[4]:0),d2=m[5]!=null?sg*+m[5]:null;if(d2!=null&&d2<d1)[d1,d2]=[d2,d1];
+  const modo=modoDe(l)||modoDe(b);if(!modo)return null;const s=pasoRef(modo,D);if(s==null)return null;const u=modo==='run'?1000:500;
+  const p=s+d1,p2=d2==null?null:s+d2,dos=(x,y)=>y==null?mmss(x):mmss(x)+'-'+mmss(y);
+  const rest=l.slice(0,m.index)+' '+l.slice(m.index+m[0].length);const tm=rest.match(/(\d+(?:[.,]\d+)?)\s*(km|k|m)\b/i);
+  return dos(p,p2)+'/'+(u===500?'500 m':'km')+(tm?' · '+nDist(mts(tm[1],tm[2]))+' en '+dos(p*mts(tm[1],tm[2])/u,p2==null?null:p2*mts(tm[1],tm[2])/u):'')}
+// «90 % de su ritmo de 5 km» = 90 % de esa velocidad; «80-85 % de sus vatios de 2k» (remo/ski, W = 2,80/(s/m)³)
+const PCTC=/(\d+(?:[.,]\d+)?)\s*(?:%\s*)?(?:(?:-|–|\/|\ba\b)\s*(\d+(?:[.,]\d+)?)\s*)?%\s*(?:de\s+(?:(?:su|sus|la|el|los)\s+)?(ritmo|velocidad|vatios|watts|potencia)?|(ritmo|velocidad|vatios|watts|potencia))\s*(?:de\s+)?(?:(?:su|sus)\s+)?(\d+(?:[.,]\d+)?)\s*(km|k|m)\b/i;
+function pctCardioLine(l,b){const m=l.match(PCTC);if(!m)return null;const modo=modoDe(l)||modoDe(b);if(!modo)return null;
+  const q=m[3]||m[4]||'',W=/vatio|watt|potencia/i.test(q);if(W&&modo==='run')return null;const s=pasoRef(modo,mts(m[5],m[6]));if(s==null)return null;
+  let p=nf(m[1]),p2=m[2]!=null?nf(m[2]):null;if(p2!=null&&!(p2>p&&p2-p<=30))p2=null;const u=modo==='run'?1000:500;
+  const f=x=>W?s*Math.cbrt(100/x):s*100/x,w=x=>Math.round(2.8/Math.pow(x/500,3));let a=f(p),c=p2==null?null:f(p2);if(c!=null&&c<a)[a,c]=[c,a];
+  return mmss(a)+(c==null?'':'-'+mmss(c))+'/'+(u===500?'500 m':'km')+(W?' ('+(c==null?w(a):w(c)+'-'+w(a))+' W)':'')}
 const GALIAS={t2b:'Toes-to-Bar',ttb:'Toes-to-Bar',c2b:'Chest-to-Bar',ctb:'Chest-to-Bar',bmu:'Bar Muscle-ups',rmu:'Ring Muscle-ups',dominadas:'Pull-ups',fondos:'Dips',flexiones:'Push-ups',du:'Double Unders',dus:'Double Unders'};
 const plano=t=>t.toLowerCase().replace(/[-_]/g,' ').replace(/s\b/g,'');
-function gimLine(l){if(maxFor(l))return null;const m=l.match(/(\d+(?:[.,]\d+)?)\s*%/);if(!m||/RM\b/i.test(l))return null;const g=(aj.refs||{}).gim||{},L=' '+plano(l)+' ';let k=null;
+function gimRef(l){const g=(aj.refs||{}).gim||{},L=' '+plano(l)+' ';let k=null;
   for(const n in g){const p=plano(n);if(L.includes(' '+p)&&(!k||n.length>k.length))k=n}
   if(!k)for(const a in GALIAS)if(new RegExp('\\b'+a+'\\b','i').test(l)&&g[GALIAS[a]]){k=GALIAS[a];break}
+  return k}
+function gimLine(l){if(maxFor(l))return null;const m=l.match(/(\d+(?:[.,]\d+)?)\s*%/);if(!m||/RM\b/i.test(l))return null;const g=(aj.refs||{}).gim||{};const k=gimRef(l);
   return k?Math.max(1,Math.round(g[k]*parseFloat(m[1].replace(',','.'))/100))+' reps':null}
-function blockLines(b){const L=b.split('\n');let k=null;const k0=L.map(maxFor).find(x=>x)||null;const out=L.map(l=>{const mk=maxFor(l);if(mk)k=mk;const kgN=kgLine(l);let kg=kgN==null?null:kgTxt(mk,kgN);let lk=kg?null:ladderKg(l,k);const ap=!kg&&!lk&&l.match(/^\s*\d+\s*x\s*\d+\s+(\d+(?:[.,]\d+)?)\s*%\s*$/i);if(ap&&k0&&MX(k0)){const v=KG(k0,parseFloat(ap[1].replace(',','.')));if(v!=null)lk=kgTxt(k0,v)}if(!kg&&!lk&&l.length<=70){const rt=ritmoLine(l,b)||gimLine(l);if(rt)return {l,kg:'#'+rt}}return {l,kg:kg||lk}});const conKg=out.some(o=>o.kg);return out.filter(o=>!(conKg&&/^sin RM todav[ií]a/i.test(o.l))).map(o=>esc(o.l)+(o.kg?` <span class="kg">${o.kg==='sin lastre'?'sin lastre':o.kg[0]==='#'?'≈ '+esc(o.kg.slice(1)):'≈ '+o.kg+' kg'}</span>`:'')).join('\n')}
+function blockLines(b){const L=b.split('\n');let k=null;const k0=L.map(maxFor).find(x=>x)||null;const out=L.map(l=>{const mk=maxFor(l);if(mk)k=mk;const kgN=kgLine(l);let kg=kgN==null?null:kgTxt(mk,kgN);let lk=kg?null:ladderKg(l,k);const ap=!kg&&!lk&&l.match(/^\s*\d+\s*x\s*\d+\s+(\d+(?:[.,]\d+)?)\s*%\s*$/i);if(ap&&k0&&MX(k0)){const v=KG(k0,parseFloat(ap[1].replace(',','.')));if(v!=null)lk=kgTxt(k0,v)}if(!kg&&!lk&&l.length<=70&&!/→/.test(l)){const rt=pctCardioLine(l,b)||rangoLine(l,mk||k)||ritmoLine(l,b)||gimLine(l);if(rt)return {l,kg:'#'+rt}}return {l,kg:kg||lk}});const conKg=out.some(o=>o.kg);return out.filter(o=>!(conKg&&/^sin RM todav[ií]a/i.test(o.l))).map(o=>esc(o.l)+(o.kg?` <span class="kg">${o.kg==='sin lastre'?'sin lastre':o.kg[0]==='#'?'≈ '+esc(o.kg.slice(1)):'≈ '+o.kg+' kg'}</span>`:'')).join('\n')}
 
 function fillSelects(){
   $('#selW').innerHTML=PLAN.map((w,i)=>`<option value="${i}">${esc(w.title)}</option>`).join('');

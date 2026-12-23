@@ -92,5 +92,19 @@ let fallos = 0; const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALLO ') + m
   ok(/Weighted Pull-Up/.test(mx) && !/peso/i.test(mx + opc), 'El peso corporal no sale como máximo ni en la calculadora');
   await p.selectOption('#cEj', 'Weighted Pull-Up').catch(() => {}); await p.fill('#cPct', '97.5').catch(() => {}); await p.dispatchEvent('#cPct', 'input').catch(() => {});
   ok(/\+37,5 kg/.test(await p.textContent('#cRes').catch(() => '')), 'Calculadora: 97,5 % = 37 → +37,5 kg de lastre');
+  // Rangos (0.23.0, igual que kg.js del PC): % de cualquier RM, reps de gimnasia, ritmos con margen y % de velocidad/vatios
+  const rg = await p.evaluate(() => {
+    const { blockLines, kgLine, aj } = window.__CHE_PRUEBA();
+    const viejo = JSON.stringify(aj);
+    Object.assign(aj, { maxes: { 'Back Squat': 100 }, rms: { 'Back Squat': { 3: 90 } }, bw: 80, refs: { cardio: { row: { 2000: 480 } }, gim: { 'Pull-ups': 25 } } });
+    const t = ['A) Back Squat', '5x3 al 70-75 % del 3RM', '3x5 70 % - 80 %', 'Back Squat 5 a 70 %', '3 x 50-60% de su máx de pull-ups',
+      '5 x remar 500m "2k + 5-10"', '5 x 1000 m row al 90 % de su ritmo de 2k', '6 x 500 m row 80-85 % de sus vatios de 2k'].join('\n');
+    const out = blockLines(t).replace(/<[^>]+>/g, '').split('\n'); const kgForm = kgLine('5x3 al 70-75 % del 3RM Back Squat');
+    Object.assign(aj, JSON.parse(viejo)); return { out, kgForm };
+  });
+  ok(/≈ 62,5-67,5 kg/.test(rg.out[1]) && /≈ 70-80 kg/.test(rg.out[2]) && /≈ 70 kg$/.test(rg.out[3]), 'Rangos de %: 70-75 % del 3RM (90) = 62,5-67,5 kg; «5 a 70 %» no es rango');
+  ok(/≈ 13-15 reps/.test(rg.out[4]) && /≈ 2:05-2:10\/500 m · 500 m en 2:05-2:10/.test(rg.out[5]), 'Rangos de reps de gimnasia y de ritmo «2k + 5-10»');
+  ok(/≈ 2:13\/500 m/.test(rg.out[6]) && /≈ 2:07-2:09\/500 m \(162-172 W\)/.test(rg.out[7]), '% de la velocidad y de los vatios de su 2 km');
+  ok(rg.kgForm == null, 'Un rango no rellena los kilos de Apuntar (los elige el atleta)');
   await b.close(); srv.close(); console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);
 })();
