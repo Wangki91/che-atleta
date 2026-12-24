@@ -106,5 +106,25 @@ let fallos = 0; const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALLO ') + m
   ok(/≈ 13-15 reps/.test(rg.out[4]) && /≈ 2:05-2:10\/500 m · 500 m en 2:05-2:10/.test(rg.out[5]), 'Rangos de reps de gimnasia y de ritmo «2k + 5-10»');
   ok(/≈ 2:13\/500 m/.test(rg.out[6]) && /≈ 2:07-2:09\/500 m \(162-172 W\)/.test(rg.out[7]), '% de la velocidad y de los vatios de su 2 km');
   ok(rg.kgForm == null, 'Un rango no rellena los kilos de Apuntar (los elige el atleta)');
+  // «Hecho como estaba» (0.29.0): registrar en 10 segundos, con bienestar (LEE-13)
+  await p.click('nav button[data-v="hoy"]'); await p.selectOption('#selW', '0'); await p.selectOption('#selD', '1'); await p.waitForTimeout(200);
+  const antesN = await p.evaluate(() => window.__DB.sesiones.filter(s => s.atleta_slug === 'ana').length);
+  await p.click('#goRap'); await p.waitForTimeout(150);
+  ok(await p.locator('#rapido .rq').count() === 1, 'Hecho como estaba abre la tarjeta rápida en Hoy');
+  await p.click('#rqChips button[data-m="75"]'); await p.click('#rqRpe button[data-r="6"]');
+  await p.click('#rqBien [data-bien="rqsueno"] button[data-n="2"]'); await p.click('#rqBien [data-bien="rqdolor"] button[data-n="5"]'); await p.click('#rqBien [data-bien="rqganas"] button[data-n="4"]');
+  const kgs = p.locator('[data-rqkg]'); for (let i = 0; i < await kgs.count(); i++) await kgs.nth(i).fill('70');
+  await p.screenshot({ path: OUT + '/5_rapido.png' });
+  await p.click('#rqOk'); await p.waitForTimeout(300);
+  const rap = await p.evaluate(() => window.__DB.sesiones.filter(s => s.atleta_slug === 'ana').map(s => s.datos).find(d => d.rapida));
+  ok(rap && rap.min === 75 && rap.srpe === 6 && rap.incompleta === false && rap.bloques.length > 0, 'Guarda la sesión rápida: 75\', sRPE 6, todos los bloques hechos');
+  ok(rap && rap.bienestar && rap.bienestar.sueno === 2 && rap.bienestar.dolor === 5 && rap.bienestar.ganas === 4, 'Bienestar 1-5 guardado (LEE-13)');
+  ok(rap && rap.series.every(x => x.kg != null && x.reps != null), 'Las series del plan van con kilos y reps');
+  ok(await p.evaluate(() => window.__DB.sesiones.filter(s => s.atleta_slug === 'ana').length) === antesN + 1, 'Una sola sesión nueva');
+  await p.click('#goRap'); await p.waitForTimeout(150);
+  ok(/Ya apuntaste/.test(await p.textContent('#rapido')), 'Si ya está apuntada hoy, ofrece editarla en vez de duplicar');
+  await p.click('nav button[data-v="hist"]'); await p.waitForTimeout(150);
+  ok(/como estaba/.test(await p.textContent('#hist')) && /bienestar sueño 2/.test(await p.textContent('#hist')), 'Historial marca «como estaba» y el bienestar');
+  ok(!errs.length, 'Sin errores de JavaScript: ' + errs.join(' | '));
   await b.close(); srv.close(); console.log(fallos ? `${fallos} FALLOS` : 'TODO OK'); process.exit(fallos ? 1 : 0);
 })();
