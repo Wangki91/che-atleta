@@ -179,17 +179,13 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const hoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const r25=x=>Math.round(x/2.5)*2.5;
 const esLastre=k=>/pull-?up|chin-?up|dominada/i.test(k||'');
-// MET-01 (CHE 1.5, Wangki 23-dic): en la dominada lastrada el % es de la carga total (peso corporal + lastre máximo):
-// lastre = % × (peso corporal + lastre máximo) − peso corporal, con el redondeo de las barras (2,5); si no llega, sin lastre (0). Sin peso: sin kilos.
+// MET-01 (CHE 1.20, Wangki 26-dic): en la dominada lastrada el % es solo del lastre máximo (el peso corporal no cuenta); redondeo de barra (2,5).
 // «80 % del 3RM» (0.21.1): el % va sobre su 3RM de Levantamientos si lo tiene medido; si no, sobre el que da Epley desde su 1RM (1RM / (1 + reps/30)).
 function KG(k,p,rm){const M=MX(k);if(!M)return null;rm=+rm||1;const real=rm>1?+((aj.rms[k]||{})[rm])||null:null;
-  if(esLastre(k)){const bw=+aj.bw;if(!bw)return null;const tot=totL(k,rm,real,M,bw);const t=p/100*tot-bw;return t<=0?0:r25(t)}
+  // CHE 1.20 (Wangki 26-dic 22:57): en la dominada lastrada el % es SOLO del lastre; el peso corporal no cuenta (fluctúa)
+  if(esLastre(k)){const base=rm>1?(real||M/(1+rm/30)):M;return r25(base*p/100)}
   const base=rm>1?(real||M/(1+rm/30)):M;return r25(base*p/100)}
-// CHE 1.19 (Wangki 26-dic): la carga total del máximo usa el peso corporal del día del máximo (_peso_maximos), si se sabe
-function totL(k,rm,real,M,bw){const pm=+((aj.pmax||{})[k]??(aj.pmax||{})[Object.keys(aj.pmax||{}).find(n=>n.toLowerCase()===String(k).toLowerCase())])||bw;return rm>1?(real!=null?pm+real:(pm+M)/(1+rm/30)):pm+M}
-// CHE 1.19: si su peso corporal ya pasa del % pedido, va sin lastre: el % real que es (null si no pasa)
-function pctRealL(k,p,rm){const M=MX(k),bw=+aj.bw;if(!M||!bw||!esLastre(k))return null;rm=+rm||1;const real=rm>1?+((aj.rms[k]||{})[rm])||null:null;const tot=totL(k,rm,real,M,bw);return p/100*tot<bw?Math.round(bw/tot*1000)/10:null}
-const yaEs=(k,p,rm)=>{const r=pctRealL(k,p,rm);return r==null?'':' (tu peso ya es el '+String(r).replace('.',',')+' %)'};
+const yaEs=()=>''; // CHE 1.19 avisaba del % real sobre la carga total; con CHE 1.20 el peso corporal no cuenta
 const kgTxt=(k,v)=>esLastre(k)?(v===0?'sin lastre':'+'+String(v).replace('.',',')):String(v).replace('.',',');
 const skip=b=>/^0\) Calentamiento/.test(b)||/^Prehab Harris/.test(b)||b.trim()==='Libre';
 let PLAN=[],WODS={},EJ=[],EJID={},sb=null,ATL=null,PLANID=null,VMET=null,MARCAS=[],COMS={};
@@ -504,7 +500,7 @@ function renderMarcas(){
     return `<details class="mk"><summary>${esc(n)}<span>${best?(best.ses||best.m.reps>1?'≈':'')+esc(String(best.v).replace('.',','))+' kg':esc(L[L.length-1].m.resultado||'')}</span></summary>${grafica(conV)}<table>${filas}</table></details>`}).join(''):'<p class="empty">Aún no hay marcas. Apunta la primera o registra series con RIR.</p>';
   $('#quien').textContent=ATL?('Has entrado como '+ATL.nombre+'.'):'';
 }
-function calc(){const k=$('#cEj').value,p=+$('#cPct').value;const v=k&&MX(k)&&p?KG(k,p):null;$('#cRes').textContent=v==null?(k&&esLastre(k)&&MX(k)&&p&&!aj.bw?'Falta tu peso corporal (pídeselo a tu entrenador)':''):kgTxt(k,v)+(v===0&&esLastre(k)?yaEs(k,p):' kg')}
+function calc(){const k=$('#cEj').value,p=+$('#cPct').value;const v=k&&MX(k)&&p?KG(k,p):null;$('#cRes').textContent=v==null?(''):kgTxt(k,v)+(v===0&&esLastre(k)?yaEs(k,p):' kg')}
 $('#cEj').onchange=calc;$('#cPct').oninput=calc;
 $('#btnMarca').onclick=async()=>{const ej=$('#mEj').value.trim(),kg=$('#mKg').value===''?null:+$('#mKg').value,reps=+$('#mReps').value||1,res=$('#mRes').value.trim(),f=$('#mFecha').value||hoy();
   if(!ej||(kg==null&&!res)){msg('#mmsg','Pon el ejercicio y los kilos o el resultado.','err');return}
