@@ -111,6 +111,31 @@
     if (clase === "ok") d._t = setTimeout(() => d.remove(), 2500);
   }
 
+  // Notion en el móvil (por el puente de Supabase): en Ajustes se añade la tarjeta de Notion del programa
+  function notionEnAjustes() {
+    if (!/^#ajustes/.test(location.hash)) return;
+    let n = 0;
+    const t = setInterval(() => {
+      const main = document.getElementById("contenido"), h = main && main.querySelector("h1");
+      if (++n > 40) return clearInterval(t);
+      if (!h || !/Ajustes/.test(h.textContent) || document.getElementById("notionCaja")) return;
+      clearInterval(t);
+      main.querySelectorAll("p.mute").forEach(p => { if (/Aquí no van/.test(p.textContent)) p.textContent = p.textContent.replace("Notion, ", ""); });   // 0.30.0 aún decía que no
+      const d = document.createElement("div"); d.className = "tarjeta"; d.id = "notionCaja";
+      d.innerHTML = "<h3>Notion</h3><p class=\"mute\">Mirando Notion…</p>";
+      main.insertBefore(d, h.nextSibling);
+      if (typeof window.pintaNotion === "function") {
+        const obs = new MutationObserver(() => {   // la llave vive en Supabase: fuera los pasos para pegarla
+          const det = d.querySelector("details"); if (det && !det.hidden) { det.hidden = true; const p = document.createElement("p"); p.className = "mute"; p.textContent = "En el móvil, Notion entra por el puente de tu Supabase: tu llave vive allí, no aquí."; det.after(p); }
+        });
+        obs.observe(d, { childList: true, subtree: true });
+        window.pintaNotion();
+      }
+    }, 250);
+  }
+  window.addEventListener("hashchange", notionEnAjustes);
+  window.addEventListener("load", notionEnAjustes);
+
   // al irse a otra app, se sube lo que quede
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && estado().pendiente) { clearTimeout(temporizador); subir(); } });
 
