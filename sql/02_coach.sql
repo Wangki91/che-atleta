@@ -20,3 +20,6 @@ create policy coach_entrenador_cambiar on storage.objects for update to authenti
   using (bucket_id = 'coach' and public.es_entrenador()) with check (bucket_id = 'coach' and public.es_entrenador());
 create policy coach_entrenador_borrar on storage.objects for delete to authenticated
   using (bucket_id = 'coach' and public.es_entrenador());
+
+-- El puente a Notion (Edge Function «notion») pregunta si quien llama es entrenador:
+grant execute on function public.es_entrenador() to authenticated;

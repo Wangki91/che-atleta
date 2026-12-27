@@ -28,12 +28,20 @@ class _Resp(io.BytesIO):
 def _urlopen(req, data=None, timeout=None, **kw):
     if isinstance(req, str):
         req = urllib.request.Request(req, data=data)
+    url, cab_extra = req.full_url, {}
+    if url.startswith("https://api.notion.com/"):
+        # Notion no se deja leer desde el navegador: va por el puente de tu Supabase (supabase/functions/notion),
+        # que pone tu llave. Aquí solo viaja tu sesión de entrenador.
+        url = BUZON["url"].rstrip("/") + "/functions/v1/notion" + url[len("https://api.notion.com"):]
+        cab_extra = {"Authorization": "Bearer " + TOKEN(), "apikey": BUZON["clave"]}
     x = XMLHttpRequest.new()
-    x.open(req.get_method(), req.full_url, False)
+    x.open(req.get_method(), url, False)
     x.overrideMimeType("text/plain; charset=x-user-defined")
     for k, v in req.header_items():
-        if k.lower() not in ("content-length", "host", "user-agent", "connection"):
+        if k.lower() not in ("content-length", "host", "user-agent", "connection") and k.title() not in cab_extra and k not in cab_extra:
             x.setRequestHeader(k, v)
+    for k, v in cab_extra.items():
+        x.setRequestHeader(k, v)
     try:
         if req.data is not None:
             from js import Uint8Array
@@ -66,6 +74,10 @@ _bz = A.buzon(api)
 _bz.conf.update(BUZON)
 type(_bz)._acceso = lambda self: TOKEN()
 type(_bz).guardar_conf = lambda self, **c: self.conf.update({k: v for k, v in c.items() if v is not None})
+
+# Notion: la llave vive en el puente de Supabase, no en el móvil
+from che.notion import Notion as _Notion
+_Notion._llave = lambda self: "puente"
 
 ERRORES = (ValueError, ErrorBuzon, ErrorActualizar, ErrorNotion, ErrorNube, KeyError)
 def pedir(metodo, ruta, q, cuerpo):

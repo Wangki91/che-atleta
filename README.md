@@ -11,3 +11,7 @@ App del atleta para el móvil (web instalable). Ve su semana con sus kilos, apun
 ## CHE Coach (coach/)
 
 La app del entrenador (el programa del PC, che-app) en el móvil: `coach/index.html` entra con la cuenta de entrenador, baja de Supabase Storage (cubo privado `coach`, `sql/02_coach.sql`) el programa (`app.zip`, lo sube el PC) y los datos (`datos.zip` + `estado.json`), y abre `coach/app/` servido por `coach/sw-coach.js`. `coach/worker.js` corre el Python del PC con Pyodide (`coach/pyodide/`, MPL-2.0); `coach/puente.js` responde a `/api/` desde el worker y sube cada cambio con versión (si la nube cambió entretanto, pregunta). Aquí no hay código del método ni datos: llegan de la nube privada.
+
+### Notion en el móvil (supabase/functions/notion)
+
+Notion no deja leerse desde un navegador, así que el coach del móvil pide a la Edge Function `notion` de tu Supabase y esta pide a Notion con tu llave (secreto `NOTION_TOKEN`, solo en Supabase). Solo responde a cuentas de `entrenadores`. `coach/worker.js` desvía ahí lo que el programa pide a `api.notion.com`.

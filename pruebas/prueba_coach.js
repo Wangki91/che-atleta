@@ -8,7 +8,7 @@ const almacen = {
   "app.zip": fs.readFileSync("/tmp/claude-0/coachprueba/app.zip"),
   "datos.zip": fs.readFileSync("/tmp/claude-0/coachprueba/datos.zip"),
 };
-const subidas = [];
+const subidas = [], notionPedidas = [];
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...devices["Pixel 7"] });
@@ -18,6 +18,10 @@ const subidas = [];
     const r = route.request(), u = new URL(r.url());
     if (u.pathname.startsWith("/auth/v1/token")) {
       return route.fulfill({ json: { access_token: "AT", refresh_token: "RT", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: "bearer", user: { id: "u1", email: "coach@x.com", aud: "authenticated", role: "authenticated" } } });
+    }
+    if (u.pathname.startsWith("/functions/v1/notion/")) {
+      notionPedidas.push({ ruta: u.pathname, auth: r.headers()["authorization"] });
+      return route.fulfill({ json: { object: "list", results: [], has_more: false }, headers: { "Access-Control-Allow-Origin": "*" } });
     }
     if (u.pathname.startsWith("/auth/v1/user")) return route.fulfill({ json: { id: "u1", email: "coach@x.com" } });
     const m = u.pathname.match(/\/storage\/v1\/object\/(?:authenticated\/)?coach\/(.+)$/);
@@ -81,6 +85,11 @@ const subidas = [];
     console.log(ruta, "→", await p.textContent("main h1"), err.length ? "ERRORES " + err.join(" | ").slice(0, 200) : "");
     if (ruta === "#plan" || ruta === "#ajustes") await p.screenshot({ path: OUT + "7_" + ruta.slice(1) + ".png", fullPage: false });
   }
+  await p.waitForSelector("#notionCaja", { timeout: 20000 });
+  await p.waitForFunction(() => !/Mirando Notion/.test(document.getElementById("notionCaja").textContent), null, { timeout: 60000 });
+  console.log("Notion en el móvil:", (await p.textContent("#notionCaja")).replace(/\s+/g, " ").slice(0, 300));
+  console.log("pedidas al puente:", notionPedidas.length, notionPedidas[0]);
+  await p.screenshot({ path: OUT + "8_notion.png", fullPage: true });
   console.log("errores:", errores.slice(0, 10));
   await b.close();
 })().catch(e => { console.error("FALLO", e); process.exit(1); });
