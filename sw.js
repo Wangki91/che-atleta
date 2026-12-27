@@ -6,6 +6,7 @@ self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Prom
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin) return;  // Supabase y demás: siempre a la red
+  if (u.pathname.includes("/coach/")) return;   // CHE Coach lleva su propio sw (coach/sw-coach.js)
   // red primero (para coger versiones nuevas) y, sin cobertura, lo guardado
   e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(k => k.put(e.request, c)); return r; })
     .catch(() => caches.match(e.request).then(r => r || caches.match("index.html"))));

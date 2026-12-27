@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Preparar solo lo que se publica
-        run: mkdir _site && cp -r index.html config.js manifest.json sw.js icono-192.png icono-512.png vendor _site/
+        run: mkdir _site && cp -r index.html config.js manifest.json sw.js icono-192.png icono-512.png vendor coach _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: d
