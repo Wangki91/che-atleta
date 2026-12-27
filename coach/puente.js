@@ -120,7 +120,7 @@
       if (++n > 40) return clearInterval(t);
       if (!h || !/Ajustes/.test(h.textContent) || document.getElementById("notionCaja")) return;
       clearInterval(t);
-      main.querySelectorAll("p.mute").forEach(p => { if (/Aquí no van/.test(p.textContent)) p.textContent = p.textContent.replace("Notion, ", ""); });   // 0.30.0 aún decía que no
+      main.querySelectorAll("p.mute").forEach(p => { if (/Aquí no van/.test(p.textContent)) p.textContent = "Aquí la IA va por la API (Haiku, céntimos por pregunta) y Notion, Garmin y Concept2 por los puentes de tu Supabase. La IA local y las actualizaciones siguen en el PC."; });   // 0.30.0 aún decía que no
       const d = document.createElement("div"); d.className = "tarjeta"; d.id = "notionCaja";
       d.innerHTML = "<h3>Notion</h3><p class=\"mute\">Mirando Notion…</p>";
       main.insertBefore(d, h.nextSibling);
