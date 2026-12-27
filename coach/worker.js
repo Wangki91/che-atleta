@@ -25,22 +25,30 @@ class _Resp(io.BytesIO):
     def getcode(self): return self.status
     def __enter__(self): return self
     def __exit__(self, *a): self.close()
+# Lo que el navegador no deja llamar (CORS) va por los puentes de tu Supabase, con tu sesión de entrenador:
+#   Notion → functions/v1/notion (pone tu llave de Notion)
+#   API de Claude → functions/v1/puente/anthropic (pone tu clave de la API; aquí no viaja ninguna)
+#   Concept2 y Garmin → functions/v1/puente/concept2|garmin (la clave del atleta va en X-Destino-Authorization)
+PUENTES = (("https://api.notion.com/", "notion/"), ("https://api.anthropic.com/", "puente/anthropic/"),
+           ("https://log.concept2.com/", "puente/concept2/"), ("https://personal.connectapi.garmin.com/", "puente/garmin/"))
 def _urlopen(req, data=None, timeout=None, **kw):
     if isinstance(req, str):
         req = urllib.request.Request(req, data=data)
-    url, cab_extra = req.full_url, {}
-    if url.startswith("https://api.notion.com/"):
-        # Notion no se deja leer desde el navegador: va por el puente de tu Supabase (supabase/functions/notion),
-        # que pone tu llave. Aquí solo viaja tu sesión de entrenador.
-        url = BUZON["url"].rstrip("/") + "/functions/v1/notion" + url[len("https://api.notion.com"):]
-        cab_extra = {"Authorization": "Bearer " + TOKEN(), "apikey": BUZON["clave"]}
+    url = req.full_url
+    cab = {k: v for k, v in req.header_items() if k.lower() not in ("content-length", "host", "user-agent", "connection")}
+    for base, puente in PUENTES:
+        if url.startswith(base):
+            url = BUZON["url"].rstrip("/") + "/functions/v1/" + puente + url[len(base):]
+            cab = {k: v for k, v in cab.items() if k.lower() not in ("x-api-key", "anthropic-version")}
+            llave = next((cab.pop(k) for k in list(cab) if k.lower() == "authorization"), None)
+            if llave and not puente.startswith("notion"):
+                cab["X-Destino-Authorization"] = llave
+            cab.update({"Authorization": "Bearer " + TOKEN(), "apikey": BUZON["clave"]})
+            break
     x = XMLHttpRequest.new()
     x.open(req.get_method(), url, False)
     x.overrideMimeType("text/plain; charset=x-user-defined")
-    for k, v in req.header_items():
-        if k.lower() not in ("content-length", "host", "user-agent", "connection") and k.title() not in cab_extra and k not in cab_extra:
-            x.setRequestHeader(k, v)
-    for k, v in cab_extra.items():
+    for k, v in cab.items():
         x.setRequestHeader(k, v)
     try:
         if req.data is not None:
@@ -60,6 +68,46 @@ def _urlopen(req, data=None, timeout=None, **kw):
     return _Resp(cuerpo, x.status, cab)
 urllib.request.urlopen = _urlopen
 
+# En el navegador no hay hilos: lo que el PC hace en segundo plano (el Experto) aquí se hace de una vez
+import threading
+threading.Thread.start = lambda self: self.run()
+
+# El paquete «anthropic» no existe en el navegador: este hace lo mismo que usan ia.py y experto.py
+# (messages.create y messages.stream) con una llamada normal a la API, que va por el puente
+import types
+anthropic = types.ModuleType("anthropic")
+class APIError(Exception):
+    pass
+class _Bloque:
+    def __init__(self, d): self.__dict__.update(d)
+class _Mensajes:
+    def create(self, **kw):
+        kw.pop("stream", None)
+        req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(kw).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                d = json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            try:
+                msg = json.loads(e.read().decode("utf-8")).get("error", {}).get("message")
+            except Exception:
+                msg = None
+            raise APIError(f"{e.code} {msg or e.reason}") from None
+        d["content"] = [_Bloque(b) for b in d.get("content") or []]
+        return _Bloque(d)
+    def stream(self, **kw):
+        r = self.create(**kw)
+        class _Flujo:
+            text_stream = [b.text for b in r.content if getattr(b, "type", "") == "text"]
+            def __enter__(s): return s
+            def __exit__(s, *a): return False
+        return _Flujo()
+class Anthropic:
+    def __init__(self, api_key=None, **kw): self.messages = _Mensajes()
+anthropic.Anthropic, anthropic.APIError = Anthropic, APIError
+sys.modules["anthropic"] = anthropic
+
 from che.api import API
 from che.datos import Datos
 from che import app as A, nube as N
@@ -78,6 +126,18 @@ type(_bz).guardar_conf = lambda self, **c: self.conf.update({k: v for k, v in c.
 # Notion: la llave vive en el puente de Supabase, no en el móvil
 from che.notion import Notion as _Notion
 _Notion._llave = lambda self: "puente"
+
+# La IA en el móvil va siempre por la API (Haiku, céntimos por pregunta): la IA local vive en el PC.
+# La clave no está aquí: la pone el puente. Lo que guardes en Ajustes → IA no cambia el motor del PC.
+from che import ia as _ia
+_ajustes_pc = _ia.ajustes
+def _ajustes_movil(api, con_clave=False):
+    a = _ajustes_pc(api, con_clave=True)
+    a.update(motor="api", reserva_api=True, modelo_api="claude-haiku-5-5", clave_api="puente")
+    if not con_clave:
+        a["hay_clave"] = bool(a.pop("clave_api"))
+    return a
+_ia.ajustes = _ajustes_movil
 
 ERRORES = (ValueError, ErrorBuzon, ErrorActualizar, ErrorNotion, ErrorNube, KeyError)
 def pedir(metodo, ruta, q, cuerpo):

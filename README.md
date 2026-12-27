@@ -15,3 +15,8 @@ La app del entrenador (el programa del PC, che-app) en el móvil: `coach/index.h
 ### Notion en el móvil (supabase/functions/notion)
 
 Notion no deja leerse desde un navegador, así que el coach del móvil pide a la Edge Function `notion` de tu Supabase y esta pide a Notion con tu llave (secreto `NOTION_TOKEN`, solo en Supabase). Solo responde a cuentas de `entrenadores`. `coach/worker.js` desvía ahí lo que el programa pide a `api.notion.com`.
+
+### IA, Garmin y Concept2 en el móvil (supabase/functions/puente)
+
+Mismo truco para lo demás que el navegador no deja llamar. `coach/worker.js` desvía a la Edge Function `puente`:
+`api.anthropic.com` (el Experto y «Dímelo con tus palabras», siempre con Haiku; la clave es el secreto `ANTHROPIC_API_KEY`, que pone la función), `log.concept2.com` y `personal.connectapi.garmin.com` (la clave del atleta viaja en `X-Destino-Authorization`, porque `Authorization` lleva la sesión de entrenador). En el navegador no existe el paquete `anthropic` ni hay hilos: `worker.js` pone un `anthropic` mínimo (messages.create y messages.stream sin streaming) y ejecuta de una vez lo que el PC hace en segundo plano. Prueba: `pruebas/prueba_puentes.js`.
