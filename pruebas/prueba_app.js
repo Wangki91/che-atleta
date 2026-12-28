@@ -81,17 +81,17 @@ let fallos = 0; const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALLO ') + m
   await p3.goto(url); await p3.waitForTimeout(500);
   ok(/no está dado de alta/.test(await p3.textContent('#blocks')), 'Correo sin alta: lo dice');
   ok(errs.length === 0, 'Sin errores de JavaScript ' + JSON.stringify(errs));
-  // MET-01 CHE 1.5 (Wangki 23-dic): ME de dominada lastrada en % de la carga total (80 kg + 40 de lastre máximo)
+  // MET-01 CHE 1.20 (Wangki 26-dic): ME de dominada lastrada en % del lastre solo (40 kg de lastre máximo; el peso corporal no cuenta)
   await p.click('nav button[data-v="hoy"]'); await p.waitForTimeout(200);
   await p.selectOption('#selW', '13'); await p.selectOption('#selD', '4'); await p.waitForTimeout(200);
   const wpu = await p.textContent('#blocks');
-  ok(/80 · 80 · 82,5 · 82,5 · 85 · 85 · 87,5 · 90%\s*≈ \+15 · \+15 · \+20 · \+20 · \+22,5 · \+22,5 · \+25 · \+27,5 kg/.test(wpu), 'WPU s13: lastre = % × (80 + 40) − 80 (16 → +15 … 28 → +27,5 con redondeo 2,5)');
-  ok(/2x7 40%\s*sin lastre/.test(wpu) && /2x1 70%\s*≈ \+5 kg/.test(wpu), 'WPU aproximación: 40 % sin lastre, 70 % = 4 → +5 kg');
+  ok(/80 · 80 · 82,5 · 82,5 · 85 · 85 · 87,5 · 90%\s*≈ \+32,5 · \+32,5 · \+32,5 · \+32,5 · \+35 · \+35 · \+35 · \+35 kg/.test(wpu), 'WPU s13: lastre = % × 40 (32 → +32,5 … 36 → +35 con redondeo 2,5)');
+  ok(/2x7 40%\s*≈ \+15 kg/.test(wpu) && /2x1 70%\s*≈ \+27,5 kg/.test(wpu), 'WPU aproximación: 40 % = 16 → +15 kg, 70 % = 28 → +27,5 kg');
   await p.click('nav button[data-v="marcas"]'); await p.waitForTimeout(300);
   const mx = await p.textContent('#maxes'), opc = await p.textContent('#cEj');
   ok(/Weighted Pull-Up/.test(mx) && !/peso/i.test(mx + opc), 'El peso corporal no sale como máximo ni en la calculadora');
   await p.selectOption('#cEj', 'Weighted Pull-Up').catch(() => {}); await p.fill('#cPct', '97.5').catch(() => {}); await p.dispatchEvent('#cPct', 'input').catch(() => {});
-  ok(/\+37,5 kg/.test(await p.textContent('#cRes').catch(() => '')), 'Calculadora: 97,5 % = 37 → +37,5 kg de lastre');
+  ok(/\+40 kg/.test(await p.textContent('#cRes').catch(() => '')), 'Calculadora: 97,5 % de 40 = 39 → +40 kg de lastre');
   // Rangos (0.23.0, igual que kg.js del PC): % de cualquier RM, reps de gimnasia, ritmos con margen y % de velocidad/vatios
   const rg = await p.evaluate(() => {
     const { blockLines, kgLine, aj } = window.__CHE_PRUEBA();
