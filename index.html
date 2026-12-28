@@ -336,7 +336,7 @@ $('#minChips').innerHTML=[45,60,75,90].map(m=>`<button data-m="${m}">${m}'</butt
 $('#minChips').onclick=e=>{const b=e.target.closest('button');if(b)$('#fMin').value=b.dataset.m};
 
 // LEE-13 (CHE 1.6, app 0.29.0): bienestar de 1 a 5 al cerrar la sesión. 5 = bien en las tres (articulaciones: 5 = sin dolor).
-const BIEN=[['sueno','Sueño de anoche','1 fatal','5 genial'],['dolor','Articulaciones','1 mucho dolor','5 nada'],['ganas','Ganas de entrenar','1 ninguna','5 muchas']];
+const BIEN=[['sueno','Sueño de anoche','1 fatal','5 genial'],['estres','Estrés','1 mucho','5 nada'],['fatiga','Fatiga','1 reventado','5 fresco'],['dolor','Dolor (agujetas o articular)','1 mucho','5 nada'],['ganas','Ganas de entrenar','1 ninguna','5 muchas']];  // LEE-13: Hooper (sueño, estrés, fatiga, dolor) + ganas, CHE 1.15
 function bienHTML(pre,b){return BIEN.map(([k,t,a,z])=>`<label>${t}</label><div class="b5" data-bien="${pre}${k}">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" aria-pressed="${b&&b[k]===n}">${n}</button>`).join('')}</div><div class="rpelab"><span>${a}</span><span>${z}</span></div>`).join('')}
 function bienWire(root){root.querySelectorAll('.b5').forEach(g=>g.onclick=e=>{const x=e.target.closest('button');if(!x)return;const on=x.getAttribute('aria-pressed')==='true';g.querySelectorAll('button').forEach(y=>y.setAttribute('aria-pressed','false'));if(!on)x.setAttribute('aria-pressed','true')})}
 function bienRead(root){const o={};for(const [k] of BIEN){const g=root.querySelector(`.b5[data-bien$="${k}"]`);const x=g&&g.querySelector('button[aria-pressed=true]');if(x)o[k]=+x.dataset.n}return Object.keys(o).length?o:null}
@@ -377,14 +377,31 @@ function renderRapido(){
       aprox:bl.flatMap(b=>parseAprox(b).map(a=>({...a,bid:WODS[b].id}))),test:null,notion:{estado:'pendiente'},creado:Date.now(),
       fecha:hoy(),tipo:guessTipo(d),min,srpe:RQ.srpe,resultado:'',escala:'Rx',notas:'Hecho como estaba',series,atleta:aj.atleta,rapida:true,bienestar:bienRead($('#rqBien'))};
     $('#rqOk').disabled=true;
-    try{await guardarSes(s);RQ=null;renderRapido();renderHoy();$('#pend').insertAdjacentHTML('beforebegin','<div class="msg ok" id="rqHecho">'+(s.srpe==null?'Guardada. Pon el sRPE en 30\' desde Historial.':'Guardada. Tu entrenador ya la ve.')+'</div>');setTimeout(()=>{const x=$('#rqHecho');if(x)x.remove()},4000)}
+    try{await guardarSes(s);RQ=null;renderRapido();renderHoy();avisoRed();$('#pend').insertAdjacentHTML('beforebegin','<div class="msg ok" id="rqHecho">'+okTxt(s,s.srpe)+'</div>');setTimeout(()=>{const x=$('#rqHecho');if(x)x.remove()},4000)}
     catch(e){msg('#rqMsg','No se pudo guardar ('+esc(e.message||e.code)+'). Revisa la conexión.','err');$('#rqOk').disabled=false}
   };
 }
 $('#goRap').onclick=()=>{const d=day();if(!d)return;const t=guessTipo(d);const prev=SES.find(x=>x.tipo===t&&x.min);RQ={min:prev?prev.min:60,srpe:null,filas:quickRows(d)};renderRapido();$('#rapido').scrollIntoView({behavior:'smooth',block:'start'})};
+// Sin cobertura (gimnasio sin red): la sesión se guarda en el móvil y se sube sola al volver la red.
+const sinRed=e=>!navigator.onLine||/fetch|network|load failed|timeout|offline/i.test(String((e&&(e.message||e.details))||e||''));
+function cola(){try{return JSON.parse(localStorage.getItem('che_cola')||'[]')}catch(_){return[]}}
+function ponCola(c){try{localStorage.setItem('che_cola',JSON.stringify(c))}catch(_){}}
+const sinPend=s=>{const d={...s};delete d._pend;return d};
+const filaSes=s=>({id:s.id,atleta_slug:ATL.slug,fecha:s.fecha,datos:sinPend(s),srpe:s.srpe,version_metodo:s.version_metodo,actualizado:new Date().toISOString()});
+async function subirSes(s){let r;try{r=await sb.from('sesiones').upsert(filaSes(s))}catch(e){r={error:e}}return r.error}
 async function guardarSes(s){s.version_metodo=VMET;s.plan_id=PLANID;
-  const {error}=await sb.from('sesiones').upsert({id:s.id,atleta_slug:ATL.slug,fecha:s.fecha,datos:s,srpe:s.srpe,version_metodo:VMET,actualizado:new Date().toISOString()});if(error)throw error;
-  SES=[s,...SES.filter(x=>x.id!==s.id)].sort((a,b)=>(b.creado||0)-(a.creado||0));return s}
+  const error=navigator.onLine?await subirSes(s):{message:'offline'};
+  if(error&&!sinRed(error))throw error;
+  if(error)ponCola([...cola().filter(x=>x.id!==s.id),sinPend(s)]);else ponCola(cola().filter(x=>x.id!==s.id));
+  s._pend=!!error;SES=[s,...SES.filter(x=>x.id!==s.id)].sort((a,b)=>(b.creado||0)-(a.creado||0));guardaCache();return s}
+async function subirCola(){const c=cola();if(!c.length||!ATL)return 0;let n=0;const quedan=[];
+  for(const s of c){const e=await subirSes(s);if(e)quedan.push(s);else{n++;const x=SES.find(y=>y.id===s.id);if(x)x._pend=false}}
+  ponCola(quedan);if(n){guardaCache();renderHoy();avisoRed()}return n}
+const okTxt=(s,srpe)=>s._pend?'Guardada en el móvil. Sin cobertura: se sube sola en cuanto vuelva la red.':srpe==null?'Guardada. Pon el sRPE en 30\' desde Historial.':'Guardada. Tu entrenador ya la ve.';
+function guardaCache(){try{if(ATL&&PLANID)localStorage.setItem('che_cache',JSON.stringify({email:(ATL.email||'').toLowerCase(),atl:ATL,pl:{id:PLANID,plan:PLAN,wods:WODS,ejercicios:EJ,version_metodo:VMET},ses:SES,marcas:MARCAS,t:new Date().toISOString()}))}catch(_){}}
+function avisoRed(fecha){const n=cola().length,x=$('#redAviso');const t=fecha?'Sin cobertura: trabajas con lo guardado el '+fecha.slice(0,10)+'.'+(n?' ':''):'';
+  const h=(t||n)?`<div class="msg" id="redAviso">${t}${n?n+(n===1?' sesión espera':' sesiones esperan')+' a subir.':''}</div>`:'';if(x)x.outerHTML=h||'';else if(h)$('#pend').insertAdjacentHTML('beforebegin',h)}
+addEventListener('online',()=>{subirCola()});
 
 function openLog(s){
   editing=s||null;$('#logmsg').innerHTML='';$('#sets').innerHTML='';
@@ -424,7 +441,7 @@ $('#btnSave').onclick=async()=>{
   const s={...base,fecha:$('#fFecha').value,tipo:$('#fTipo').value,min,srpe,resultado:$('#fRes').value.trim(),escala:$('#fEsc').value,notas:$('#fNotas').value.trim(),series:sets,atleta:aj.atleta,bienestar:bienRead($('#fBien'))};
   $('#btnSave').disabled=true;
   try{await guardarSes(s);editing=s;
-    msg('#logmsg',srpe==null?'Guardada. Pon el sRPE en 30\' desde Historial.':'Guardada. Tu entrenador ya la ve.','ok');renderHoy()}
+    msg('#logmsg',okTxt(s,srpe),'ok');renderHoy();avisoRed()}
   catch(e){msg('#logmsg','No se pudo guardar ('+esc(e.message||e.code)+'). Revisa la conexión y vuelve a intentarlo.','err')}
   $('#btnSave').disabled=false;
 };
@@ -470,7 +487,7 @@ function micSetup(d){dict=d;if(!d)return;const b=$('#micVoz');b.hidden=false;
 function e1(kg,reps,rir){if(kg==null||reps==null||rir==null)return null;const t=reps+(rir??0);if(t>12)return null;return Math.round(kg*(1+t/30)*2)/2}
 function renderHist(){
   $('#hist').innerHTML=SES.length?SES.map(s=>{const lab=s.srpe==null?'<span class="st-p">falta sRPE</span>':'<span class="st-ok">guardada</span>';const cs=COMS[s.id]||[];
-    return `<li><div><b>${esc(s.titulo)}</b><div class="meta">${esc(s.tipo)} · ${esc(s.min)}' · sRPE ${s.srpe??'—'} · carga ${s.srpe!=null&&s.min?s.srpe*s.min:'—'} UA${s.phi?' · PHI '+esc(s.phi):''}${s.incompleta?' · cortada':''}${s.rapida?' · como estaba':''}${esc(bienTxt(s.bienestar))}</div>${s.test&&s.test.valor!=null?`<div class="meta">${esc(testTxt(s))}</div>`:''}<div class="meta">${lab}</div>${cs.map(c=>`<div class="com"><b>${c.autor==='entrenador'?'Entrenador':'Tú'} · ${esc(c.creado.slice(0,10))}</b>${esc(c.texto)}</div>`).join('')}<div class="voz" style="margin-top:6px" hidden data-cbox="${esc(s.id)}"><input placeholder="Escribe a tu entrenador" data-ct="${esc(s.id)}"><button data-cs="${esc(s.id)}">Enviar</button></div></div><div><button class="ghost" data-e="${esc(s.id)}">${s.srpe==null?'sRPE':'Editar'}</button><button class="ghost" data-c="${esc(s.id)}">Comentar${cs.length?' ('+cs.length+')':''}</button></div></li>`}).join(''):'<li class="empty">Aún no hay sesiones. Apunta la de hoy.</li>';
+    return `<li><div><b>${esc(s.titulo)}</b><div class="meta">${esc(s.tipo)} · ${esc(s.min)}' · sRPE ${s.srpe??'—'} · carga ${s.srpe!=null&&s.min?s.srpe*s.min:'—'} UA${s.phi?' · PHI '+esc(s.phi):''}${s.incompleta?' · cortada':''}${s.rapida?' · como estaba':''}${s._pend?' · sin subir':''}${esc(bienTxt(s.bienestar))}</div>${s.test&&s.test.valor!=null?`<div class="meta">${esc(testTxt(s))}</div>`:''}<div class="meta">${lab}</div>${cs.map(c=>`<div class="com"><b>${c.autor==='entrenador'?'Entrenador':'Tú'} · ${esc(c.creado.slice(0,10))}</b>${esc(c.texto)}</div>`).join('')}<div class="voz" style="margin-top:6px" hidden data-cbox="${esc(s.id)}"><input placeholder="Escribe a tu entrenador" data-ct="${esc(s.id)}"><button data-cs="${esc(s.id)}">Enviar</button></div></div><div><button class="ghost" data-e="${esc(s.id)}">${s.srpe==null?'sRPE':'Editar'}</button><button class="ghost" data-c="${esc(s.id)}">Comentar${cs.length?' ('+cs.length+')':''}</button></div></li>`}).join(''):'<li class="empty">Aún no hay sesiones. Apunta la de hoy.</li>';
   const best={};for(const s of SES)for(const x of s.series||[]){const v=e1(x.kg,x.reps,x.rir);if(v&&(!best[x.ej]||v>best[x.ej].v))best[x.ej]={v,f:s.fecha}}
   const ks=Object.keys(best).sort();$('#e1').innerHTML=ks.length?ks.map(k=>`<tr><td>${esc(k)}</td><td class="n">${best[k].v} kg</td><td class="n">${esc(best[k].f)}</td></tr>`).join(''):'<tr><td colspan="3" class="empty">Sin series con RIR todavía.</td></tr>';
 }
@@ -518,12 +535,16 @@ async function boot(){
   if(!C.url||!C.clave||!window.supabase){$('#blocks').innerHTML='<div class="msg err">Falta la configuración de la app (config.js).</div>';return}
   sb=window.supabase.createClient(C.url,C.clave,{auth:{persistSession:true,detectSessionInUrl:true,flowType:'implicit'}});
   const {data:{session}}=await sb.auth.getSession();
+  if(!session&&!navigator.onLine){let c=null;try{c=JSON.parse(localStorage.getItem('che_cache')||'null')}catch(_){}if(c)return bootSinRed(c)}
   if(!session){show('login');return}
-  const {data:atl,error:e1r}=await sb.from('atletas').select('*').eq('email',(session.user.email||'').toLowerCase()).limit(1).maybeSingle();
+  let {data:atl,error:e1r}=await sb.from('atletas').select('*').eq('email',(session.user.email||'').toLowerCase()).limit(1).maybeSingle();
+  let cache=null;try{cache=JSON.parse(localStorage.getItem('che_cache')||'null')}catch(_){}
+  if(e1r&&sinRed(e1r)&&cache&&cache.email===(session.user.email||'').toLowerCase())return bootSinRed(cache);
   if(e1r||!atl){$('#blocks').innerHTML=`<div class="msg err">Tu correo (${esc(session.user.email)}) no está dado de alta. Pídeselo a tu entrenador.</div>`;$('#quien').textContent='Has entrado con '+session.user.email+'.';return}
-  ATL=atl;aj.atleta=atl.nombre;aj.maxes={...(atl.maximos||{})};aj.bw=+aj.maxes._peso_corporal||null;delete aj.maxes._peso_corporal;aj.rms=aj.maxes._rms||{};delete aj.maxes._rms;aj.refs=aj.maxes._refs||{};delete aj.maxes._refs;CAL=atl.calibracion||null;
+  cargaAtl(atl);
   if(!atl.plan_id){$('#blocks').innerHTML='<div class="msg err">Tu entrenador aún no te ha asignado un plan.</div>';return}
   const {data:pl,error:e2}=await sb.from('planes').select('*').eq('id',atl.plan_id).single();
+  if(e2&&sinRed(e2)&&cache&&cache.email===(atl.email||'').toLowerCase())return bootSinRed(cache);
   if(e2||!pl){$('#blocks').innerHTML='<div class="msg err">No se pudo cargar tu plan. Recarga la página.</div>';return}
   PLAN=pl.plan;WODS=pl.wods;EJ=pl.ejercicios||[];PLANID=pl.id;VMET=pl.version_metodo;
   for(const [n,id] of EJ)EJID[n.toLowerCase()]=id;
@@ -536,9 +557,15 @@ async function boot(){
     sb.from('sesiones').select('id,datos').eq('atleta_slug',atl.slug).order('creado',{ascending:false}).limit(300),
     sb.from('marcas').select('*').eq('atleta_slug',atl.slug).order('fecha'),
     sb.from('comentarios').select('*').order('creado')]);
-  SES=(ss||[]).map(r=>r.datos).sort((a,b)=>(b.creado||0)-(a.creado||0));MARCAS=mm||[];COMS={};const mias=new Set((ss||[]).map(r=>r.id));for(const c of cc||[])if(mias.has(c.sesion_id))(COMS[c.sesion_id]=COMS[c.sesion_id]||[]).push(c);
-  renderHoy();
+  const pend=cola();SES=[...pend.map(x=>({...x,_pend:true})),...(ss||[]).map(r=>r.datos).filter(x=>!pend.some(p=>p.id===x.id))].sort((a,b)=>(b.creado||0)-(a.creado||0));MARCAS=mm||[];COMS={};const mias=new Set((ss||[]).map(r=>r.id));for(const c of cc||[])if(mias.has(c.sesion_id))(COMS[c.sesion_id]=COMS[c.sesion_id]||[]).push(c);
+  renderHoy();guardaCache();if(pend.length)subirCola();avisoRed();
 }
+function cargaAtl(atl){ATL=atl;aj.atleta=atl.nombre;aj.maxes={...(atl.maximos||{})};aj.bw=+aj.maxes._peso_corporal||null;delete aj.maxes._peso_corporal;aj.rms=aj.maxes._rms||{};delete aj.maxes._rms;aj.refs=aj.maxes._refs||{};delete aj.maxes._refs;CAL=atl.calibracion||null}
+function bootSinRed(c){cargaAtl(c.atl);const pl=c.pl;PLAN=pl.plan;WODS=pl.wods;EJ=pl.ejercicios||[];PLANID=pl.id;VMET=pl.version_metodo;
+  for(const [n,id] of EJ)EJID[n.toLowerCase()]=id;$('#ejlist').innerHTML=EJ.map(([n])=>`<option value="${esc(n)}">`).join('');
+  aj.w=semanaDeHoy();aj.d=guessDay(aj.w);$('#mFecha').value=hoy();fillSelects();
+  const pend=cola();SES=[...pend.map(x=>({...x,_pend:true})),...(c.ses||[]).filter(x=>!pend.some(p=>p.id===x.id))].sort((a,b)=>(b.creado||0)-(a.creado||0));MARCAS=c.marcas||[];COMS={};
+  renderHoy();avisoRed(c.t)}
 boot();
 }
 </script>

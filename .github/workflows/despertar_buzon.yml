@@ -1,0 +1,24 @@
+name: Despertar el buzón
+# Supabase gratis pausa el proyecto tras 7 días sin uso. Dos toques por semana a la base de datos lo mantienen despierto.
+# Este repositorio es público: Actions no gasta minutos. Los cron solo corren desde main.
+on:
+  schedule:
+    - cron: "17 6 * * 1,4"   # lunes y jueves, 06:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  toque:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Consultar la base de datos con la clave pública
+        run: |
+          url=$(grep -o 'https://[a-z0-9]*\.supabase\.co' config.js | head -1)
+          clave=$(grep -o 'sb_publishable_[A-Za-z0-9_-]*' config.js | head -1)
+          r=$(curl -s --max-time 30 "$url/rest/v1/planes?select=id&limit=1" -H "apikey: $clave")
+          echo "$r"
+          # La clave pública no puede leer (permisos de sql/01_buzon.sql): el «permission denied» (42501)
+          # lo da Postgres, así que la consulta ha llegado a la base de datos y cuenta como uso.
+          echo "$r" | grep -Eq '42501|^\[' || { echo "El buzón no ha contestado como se esperaba"; exit 1; }
