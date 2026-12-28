@@ -26,7 +26,7 @@ const subidas = [], puentes = [];
         const texto = cuerpo.output_config
           ? JSON.stringify({ tipo: "pedir", entendido: "Fuerza de pierna, 20 minutos", bloques: [{ cap: "?", minutos: 20, patrones: ["rodilla"] }], dudas: [] })
           : "Para el 2k, la clave es el ritmo constante desde el primer 500 [EXP-FIS#1].";
-        return route.fulfill({ json: { id: "msg_1", type: "message", role: "assistant", content: [{ type: "text", text: texto }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 10 } }, headers: cors });
+        return route.fulfill({ json: { id: "msg_1", type: "message", role: "assistant", content: [{ type: "text", text: texto }], stop_reason: cuerpo.output_config ? "end_turn" : "max_tokens", usage: { input_tokens: 10, output_tokens: 10 } }, headers: cors });
       }
       if (u.pathname.startsWith("/functions/v1/puente/concept2/api/users/me/results"))
         return route.fulfill({ json: { data: [{ id: 77, date: "2026-12-26 10:00:00", distance: 2000, time: 4200, type: "rower", workout_type: "FixedDistanceSplits", stroke_rate: 30 }], meta: { pagination: { total_pages: 1 } } }, headers: cors });
@@ -71,6 +71,7 @@ const subidas = [], puentes = [];
   console.log("Dímelo con tus palabras:", int.status, int.j.error || (int.j.motor + " " + JSON.stringify(int.j.peticion.bloques)));
   const sc = await api("dispositivos/sincronizar", { atleta: "wangki" });
   console.log("Concept2:", sc.status, JSON.stringify(sc.j).slice(0, 200));
+  console.log("subidas tras preguntar (deben ser solo las de Concept2):", subidas.length);
   console.log("puentes:", JSON.stringify(puentes, null, 1));
   await p.goto("http://localhost:8099/che-atleta/coach/app/#experto");
   await p.waitForSelector("main h1", { timeout: 30000 }); await p.waitForTimeout(800);
