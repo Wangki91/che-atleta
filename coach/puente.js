@@ -31,13 +31,15 @@
       buzon: { url: CHE_CONFIG.url, clave: CHE_CONFIG.clave, email: s.user.email, refresh_token: "movil" } }, [app.buffer, datos.buffer]);
   }
 
+  // POST que solo calculan o preguntan: no cambian tus datos, así que no suben nada (si no, chocaban con lo que subía el PC)
+  const SIN_CAMBIO = /^(experto\/|ia\/interpretar$|revisar$|revisor_datos$|progresion\/proponer$|protocolos\/revisar$|sugerencias\/calcular$|nube\/|copia$|abrir_carpeta$)/;
   window.fetch = async (url, op = {}) => {
     const u = new URL(typeof url === "string" ? url : url.url, location.href);
     if (u.origin !== location.origin || !u.pathname.startsWith("/api/")) return fetchOriginal(url, op);
     await (arrancado = arrancado || arrancar());
     const metodo = (op.method || "GET").toUpperCase(), ruta = u.pathname.slice(5);
     const r = await llamar({ tipo: "api", metodo, ruta, q: Object.fromEntries(u.searchParams), cuerpo: op.body || "", token: await token() });
-    if (metodo === "POST" && r.status === 200) cambio();
+    if (metodo === "POST" && r.status === 200 && !SIN_CAMBIO.test(ruta)) cambio();
     return new Response(r.cuerpo, { status: r.status, headers: { "Content-Type": "application/json; charset=utf-8" } });
   };
 

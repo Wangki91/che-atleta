@@ -94,7 +94,12 @@ class _Mensajes:
             except Exception:
                 msg = None
             raise APIError(f"{e.code} {msg or e.reason}") from None
-        d["content"] = [_Bloque(b) for b in d.get("content") or []]
+        bloques = d.get("content") or []
+        if d.get("stop_reason") not in (None, "end_turn") and not kw.get("output_config"):
+            # que se vea si la API cortó la respuesta (antes salía a media frase sin decir nada)
+            bloques = bloques + [{"type": "text", "text": f"\\n\\n(La API cortó aquí la respuesta: {d.get('stop_reason')}. Pregunta otra vez o pide «sigue».)"}]
+        print("API:", d.get("stop_reason"), d.get("usage"))
+        d["content"] = [_Bloque(b) for b in bloques]
         return _Bloque(d)
     def stream(self, **kw):
         r = self.create(**kw)
