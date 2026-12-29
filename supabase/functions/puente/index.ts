@@ -65,5 +65,7 @@ Deno.serve(async (req) => {
   const vuelta: Record<string, string> = { ...CORS, "Content-Type": r.headers.get("Content-Type") ?? "application/json" };
   const espera = r.headers.get("Retry-After");
   if (espera) vuelta["Retry-After"] = espera;
-  return new Response(await r.arrayBuffer(), { status: r.status, headers: vuelta });
+  // 204/304 no pueden llevar cuerpo (Deno lanza un error): Garmin da 204 en la VFC de relojes que no la miden
+  const sinCuerpo = r.status === 204 || r.status === 304;
+  return new Response(sinCuerpo ? null : await r.arrayBuffer(), { status: r.status, headers: vuelta });
 });
